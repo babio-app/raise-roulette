@@ -38,6 +38,12 @@ button.main:disabled{opacity:.5;cursor:default}
 .actions{width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
 .post{width:100%;max-width:280px;padding:12px;border-radius:99px;border:4px solid var(--ink);background:var(--white);color:var(--ink);text-decoration:none}
 .post.hide{visibility:hidden}
+button.post{font:inherit;cursor:pointer}
+button.post:disabled{opacity:.5}
+dialog{margin:auto;width:min(92vw,360px);max-height:92%;overflow:auto;padding:20px;border:4px solid var(--ink);border-radius:24px;background:var(--yellow);color:var(--ink);text-align:center}
+dialog::backdrop{background:rgba(58,58,63,.7)}
+dialog img{display:block;width:auto;max-width:100%;max-height:48vh;margin:12px auto}
+dialog .post{display:block;margin:12px auto 0}
 @keyframes turn{to{rotate:360deg}}
 @keyframes pop{50%{scale:1.1}}
 @media (prefers-reduced-motion:reduce){.ring,.face{animation:none!important}}
@@ -54,9 +60,15 @@ button.main:disabled{opacity:.5;cursor:default}
   <p class="result" id="result" aria-live="polite"></p>
   <div class="actions">
     <button class="main" id="btn"></button>
-    <a class="post" id="post" target="_blank" rel="noopener">Xで結果をポストする</a>
+    <button class="post" id="post">画像つきでXに共有する</button>
   </div>
 </main>
+<dialog id="sheet">
+  <p>画像を長押しして保存し、投稿に添付してください</p>
+  <img id="preview" alt="あなたの来世の結果画像">
+  <a class="post" id="intent" target="_blank" rel="noopener">Xの投稿画面を開く</a>
+  <button class="post" id="close">閉じる</button>
+</dialog>
 <script>
 /* ▼ キャラクター設定（name：表示名、img：画像） */
 const CHARACTERS = [
@@ -157,6 +169,7 @@ function start(){
   state = "spinning";
   avoid = -1;
   post.classList.add("hide");
+  card = null;
   wheel.classList.add("spinning");
   wheel.classList.remove("pop");
   result.textContent = "あなたの来世は…？";
@@ -183,7 +196,7 @@ function stop(){
     name.textContent = CHARACTERS[current].name;
     result.replaceChildren("あなたの来世は", name);
     btn.textContent = "もう一度まわす";
-    post.href = "https://x.com/intent/post?text=" + encodeURIComponent(`私の来世は「${CHARACTERS[current].name}」でした。\n#来世をあてるルーレット`) + "&url=" + encodeURIComponent(APP_URL);
+    buildCard(CHARACTERS[current]);
     post.classList.remove("hide");
     setTimeout(() => btn.disabled = false, 600);
   }, STOP_STEPS[i]);
@@ -194,6 +207,50 @@ function tap(){
   if (state === "spinning") stop();
   else if (state === "done" && !btn.disabled) start();
 }
+/* ▼ 結果画像の作成と共有 */
+let card = null;
+async function buildCard(c){
+  post.disabled = true;
+  const cv = document.createElement("canvas");
+  cv.width = 1080; cv.height = 1350;
+  const g = cv.getContext("2d");
+  const title = document.querySelector("h1 img"), chara = new Image();
+  chara.src = c.img;
+  await Promise.all([chara.decode(), title.decode(), document.fonts.load('80px "Mochiy Pop One"', "あなたの来世は" + c.name).catch(() => {})]);
+  g.fillStyle = "#ffd92e"; g.fillRect(0, 0, 1080, 1350);
+  g.drawImage(title, 140, 70, 800, 800 * title.naturalHeight / title.naturalWidth);
+  g.save();
+  g.beginPath(); g.arc(540, 750, 310, 0, Math.PI * 2); g.clip();
+  g.drawImage(chara, 230, 440, 620, 620);
+  g.restore();
+  g.beginPath(); g.arc(540, 750, 310, 0, Math.PI * 2);
+  g.lineWidth = 14; g.strokeStyle = "#3a3a3f"; g.stroke();
+  g.fillStyle = "#3a3a3f"; g.textAlign = "center";
+  g.font = '48px "Mochiy Pop One", sans-serif'; g.fillText("あなたの来世は", 540, 1160);
+  g.font = '80px "Mochiy Pop One", sans-serif'; g.fillText(c.name, 540, 1270, 1000);
+  const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+  if (state !== "done" || CHARACTERS[current] !== c) return;
+  card = {
+    file: new File([blob], "raise.png", { type: "image/png" }),
+    url: cv.toDataURL("image/png"),
+    text: `私の来世は「${c.name}」でした。\n#来世をあてるルーレット\n${APP_URL}`
+  };
+  post.disabled = false;
+}
+function openSheet(){
+  $("preview").src = card.url;
+  $("intent").href = "https://x.com/intent/post?text=" + encodeURIComponent(card.text);
+  $("sheet").showModal();
+}
+post.addEventListener("click", async () => {
+  if (!card) return;
+  const data = { files: [card.file], text: card.text };
+  if (!navigator.canShare || !navigator.canShare(data)) return openSheet();
+  try { await navigator.share(data); }
+  catch (e) { if (e.name !== "AbortError") openSheet(); }
+});
+$("close").addEventListener("click", () => $("sheet").close());
+
 wheel.addEventListener("click", tap);
 btn.addEventListener("click", tap);
 
