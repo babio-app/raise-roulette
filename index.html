@@ -44,6 +44,10 @@ dialog{margin:auto;width:min(92vw,360px);max-height:92%;overflow:auto;padding:20
 dialog::backdrop{background:rgba(58,58,63,.7)}
 dialog img{display:block;width:auto;max-width:100%;max-height:48vh;margin:12px auto}
 dialog .post{display:block;margin:12px auto 0}
+.fx{position:absolute;translate:-50% -50%;pointer-events:none;line-height:1;font-style:normal;color:var(--white);text-shadow:0 0 3px var(--ink),0 0 8px var(--aqua);animation:twinkle 1.2s ease-in-out infinite both}
+.fx.heart{color:#ff5c8a;text-shadow:0 0 3px var(--white),0 0 8px var(--white)}
+@keyframes twinkle{0%,100%{scale:.2;opacity:0}50%{scale:1.2;opacity:1;rotate:30deg}}
+@media (prefers-reduced-motion:reduce){.fx{animation:none}}
 @keyframes turn{to{rotate:360deg}}
 @keyframes pop{50%{scale:1.1}}
 @media (prefers-reduced-motion:reduce){.ring,.face{animation:none!important}}
@@ -170,6 +174,7 @@ function start(){
   avoid = -1;
   post.classList.add("hide");
   card = null;
+  clearEffect();
   wheel.classList.add("spinning");
   wheel.classList.remove("pop");
   result.textContent = "あなたの来世は…？";
@@ -192,6 +197,7 @@ function stop(){
     state = "done";
     wheel.classList.remove("spinning");
     wheel.classList.add("pop");
+    showEffect(CHARACTERS[current].name);
     const name = document.createElement("strong");
     name.textContent = CHARACTERS[current].name;
     result.replaceChildren("あなたの来世は", name);
@@ -201,6 +207,28 @@ function stop(){
     setTimeout(() => btn.disabled = false, 600);
   }, STOP_STEPS[i]);
   step();
+}
+
+/* ▼ レアキャラの演出 */
+function clearEffect(){ wheel.querySelectorAll(".fx").forEach(e => e.remove()); }
+function showEffect(name){
+  clearEffect();
+  if (!(name in RARE)) return;
+  const hearts = name === "10000年に1人の爆美女";
+  const count = hearts ? 24 : 14;
+  for (let i = 0; i < count; i++){
+    const heart = hearts && i % 2 === 1;
+    const e = document.createElement("i");
+    e.className = heart ? "fx heart" : "fx";
+    e.textContent = heart ? "♥\uFE0E" : "✦";
+    e.setAttribute("aria-hidden", "true");
+    const a = i / count * Math.PI * 2, r = 38 + Math.random() * 18;
+    e.style.left = 50 + r * Math.cos(a) + "%";
+    e.style.top = 50 + r * Math.sin(a) + "%";
+    e.style.fontSize = 18 + Math.random() * 22 + "px";
+    e.style.animationDelay = -Math.random() * 1.2 + "s";
+    wheel.append(e);
+  }
 }
 
 function tap(){
